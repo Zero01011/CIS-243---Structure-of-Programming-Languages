@@ -46,7 +46,8 @@ KEYWORDS = {
     "super": TokenType.SUPER,
     "this": TokenType.THIS,
     "var": TokenType.VAR,
-    "while": TokenType.WHILE
+    "while": TokenType.WHILE,
+    "break": TokenType.BREAK # added for extra credit
 }
 
 class Scanner:

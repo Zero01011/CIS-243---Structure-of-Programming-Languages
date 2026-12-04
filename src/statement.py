@@ -35,3 +35,30 @@ class BlockStatement(Statement):
 
     def accept(self, visitor):
         return visitor.visit_block_statement(self)
+
+class IfStatement(Statement):
+    """ this is a statement that runs the then branch if the condition is true, otherwise it runs the else branch if there is one"""
+    def __init__(self, condition, then_branch, else_branch):
+        self.condition = condition #Expression
+        self.then_branch = then_branch #Statement
+        self.else_branch = else_branch # statement or None if there was no else
+
+    def accept(self, visitor):
+        return visitor.visit_if_statement(self)
+
+class WhileStatement(Statement):
+    """ this is a statement that keeps running the body while the condition is true, for loops also turn into this"""
+    def __init__(self, condition, body):
+        self.condition = condition # expression
+        self.body = body #Statement
+
+    def accept(self, visitor):
+        return visitor.visit_while_statement(self)
+
+class BreakStatement(Statement):
+    """ this is a statement that jumps out of the closest loop"""
+    def __init__(self, keyword):
+        self.keyword = keyword #token
+
+    def accept(self, visitor):
+        return visitor.visit_break_statement(self)

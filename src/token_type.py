@@ -49,6 +49,6 @@ class TokenType(Enum):
     THIS = auto()
     VAR = auto()
     WHILE = auto()
+    BREAK = auto() # added for extra credit
 
     EOF = auto()
-

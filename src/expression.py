@@ -58,3 +58,13 @@ class AssignExpression(Expression):
 
     def accept(self, visitor):
         return visitor.visit_assign_expression(self)
+
+class LogicalExpression(Expression):
+    """expression "and"/"or" expression, like true or false, its its own node since the right side might not get evaluated"""
+    def __init__(self, left, operator, right):
+        self.left = left # the expression
+        self.operator = operator # the tooken, AND or OR
+        self.right = right # the expression
+
+    def accept(self, visitor):
+        return visitor.visit_logical_expression(self)

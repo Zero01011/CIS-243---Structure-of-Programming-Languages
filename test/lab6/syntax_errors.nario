@@ -1,0 +1,8 @@
+if (true) var beverage = "espresso";
+if true) print 1;
+if (true print 2;
+while false) print 3;
+while (false print 4;
+for (var i = 0; i < 3; i += 1 print i;
+for var i = 0; i < 3; i += 1) print i;
+break;

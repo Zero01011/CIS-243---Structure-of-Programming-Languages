@@ -15,6 +15,9 @@ class ASTPrinter:
     def visit_literal_expression(self, expression):
         return self.stringify(expression.value)
  
+    def visit_logical_expression(self, expression):
+        return self.wrap(expression.operator.lexeme, expression.left, expression.right)
+
     def visit_variable_expression(self, expression):
         return expression.name.lexeme
 

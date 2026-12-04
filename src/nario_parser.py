@@ -1,7 +1,7 @@
 from token_type import TokenType
 from nario_token import Token
-from expression import BinaryExpression, UnaryExpression, GroupingExpression, LiteralExpression, VariableExpression, AssignExpression
-from statement import ExpressionStatement, PrintStatement, VarStatement, BlockStatement
+from expression import BinaryExpression, UnaryExpression, GroupingExpression, LiteralExpression, VariableExpression, AssignExpression, LogicalExpression
+from statement import ExpressionStatement, PrintStatement, VarStatement, BlockStatement, IfStatement, WhileStatement, BreakStatement
 
 # the binary operators that can never start an expression, except minus (-) since it can be unary
 BINARY_OPERATORS = (
@@ -18,7 +18,7 @@ BINARY_OPERATORS = (
 )
 
 # keywords that start a statement, meaning they are safe places to pick back up after an erorr
-# the only statment right now is print, the rest are preparing for later labs
+# class, def, and return are preparing for later labs
 STATEMENT_KEYWORDS = (
     TokenType.PRINT,
     TokenType.CLASS,
@@ -28,6 +28,7 @@ STATEMENT_KEYWORDS = (
     TokenType.WHILE,
     TokenType.IF,
     TokenType.RETURN,
+    TokenType.BREAK,
 )
 
 class ParsingError(Exception):
@@ -38,12 +39,18 @@ class Parser:
     program -> declaration* EOF ;
     declaration -> var_declaration | statement ;
     var_declaration -> "var" IDENTIFIER ( "=" expression )? ";" ;
-    statement -> expression_statement | print_statement | block ;
+    statement -> expression_statement | print_statement | if_statement | while_statement | for_statement | break_statement | block ;
+    if_statement -> "if" "(" expression ")" statement ( "else" statement )? ;
+    while_statement -> "while" "(" expression ")" statement ;
+    for_statement -> "for" "(" ( var_declaration | expression_statement | ";" ) expression? ";" expression? ")" statement ;
+    break_statement -> "break" ";" ;
     expression_statement -> expression ";" ;
     print_statement -> "print" expression ";" ;
     block -> "{" declaration* "}" ;
     expression -> assignment ;
-    assignment -> IDENTIFIER ( "=" | "+=" | "-=" ) assignment | equality ;
+    assignment -> IDENTIFIER ( "=" | "+=" | "-=" ) assignment | logic_or ;
+    logic_or -> logic_and ( "or" logic_and )* ;
+    logic_and -> equality ( "and" equality )* ;
     equality -> comparison ( ( "!=" | "==" ) comparison )* ;
     comparison -> term ( ( ">" | ">=" | "<" | "<=" ) term )* ;
     term -> factor ( ( "-" | "+" ) factor )* ;
@@ -56,6 +63,7 @@ class Parser:
         self.tokens = tokens # the list of the tokens from the scanner, which always ends with EOF
         self.error_reporter = error_reporter
         self.current = 0 # this will be the index of the token that is aboubt to be parsed
+        self.loop_depth = 0 # how many loops deep we are, break is only allowed if this is more than 0
 
     def parse(self):
         """ parse the declarations until the end of the file. Returns a list of statements that parsed without errors """
@@ -95,11 +103,98 @@ class Parser:
         return VarStatement(name, initializer)
 
     def statement(self):
+        # statement only gets called on its own for the body of an if, else, while, or for, so a var here means there were no braces
+        if self.check(TokenType.VAR):
+            raise self.error(self.peek(), "Yo, you cant declare a variable here without braces, wrap it in { }.")
         if self.match(TokenType.PRINT):
             return self.print_statement()
+        if self.match(TokenType.IF):
+            return self.if_statement()
+        if self.match(TokenType.WHILE):
+            return self.while_statement()
+        if self.match(TokenType.FOR):
+            return self.for_statement()
+        if self.match(TokenType.BREAK):
+            return self.break_statement()
         if self.match(TokenType.LEFT_BRACE):
             return self.block()
         return self.expression_statement()
+
+    def if_statement(self):
+        condition = self.parenthesized_condition("if")
+        then_branch = self.statement()
+        else_branch = None
+        # this handles the dangling else, the inner if checks for an else before going back to the outer if, so the else always goes with the closest if
+        if self.match(TokenType.ELSE):
+            else_branch = self.statement()
+        return IfStatement(condition, then_branch, else_branch)
+
+    def while_statement(self):
+        condition = self.parenthesized_condition("while")
+        body = self.loop_body()
+        return WhileStatement(condition, body)
+
+    def for_statement(self):
+        # theres no for node, the for loop just gets turned into a while loop, which is desugaring
+        opening = self.expect(TokenType.LEFT_PAREN, "Yo, you need a '(' after 'for'.")
+
+        # the first part, it can be a var, an expresion, or nothing
+        if self.match(TokenType.SEMICOLON):
+            initializer = None
+        elif self.match(TokenType.VAR):
+            initializer = self.var_declaration()
+        else:
+            initializer = self.expression_statement()
+
+        # the second part, the condtion
+        condition = None
+        if not self.check(TokenType.SEMICOLON):
+            condition = self.expression()
+        self.expect(TokenType.SEMICOLON, "Yo, you need a ';' after the for loop condition.")
+
+        # the third part, the increment
+        increment = None
+        if not self.check(TokenType.RIGHT_PAREN):
+            increment = self.expression()
+        self.expect(TokenType.RIGHT_PAREN, f"Hey bro, you got an opening parenthesis at line {opening.line}, col {opening.column} after 'for' but no closing one, you gonna need that.")
+
+        body = self.loop_body()
+
+        # now turn it into the while loop
+        # the increment goes at the end of the body so it runs after every loop
+        if increment is not None:
+            body = BlockStatement([body, ExpressionStatement(increment)])
+        # no condition means it loops forever, so just use true
+        if condition is None:
+            condition = LiteralExpression(True)
+        body = WhileStatement(condition, body)
+        # the initializer goes in a block with the while loop so the variable only exists for the loop
+        if initializer is not None:
+            body = BlockStatement([initializer, body])
+        return body
+
+    def break_statement(self):
+        keyword = self.previous()
+        if self.loop_depth == 0:
+            # just report it, no need to panic since the parser still knows where it is
+            self.error(keyword, "Bro, 'break' only works inside a loop.")
+        self.expect_semicolon("Yo, you need a ';' after 'break'.")
+        return BreakStatement(keyword)
+
+    def parenthesized_condition(self, keyword):
+        """ the ( condition ) part for if and while, since they both need it"""
+        opening = self.expect(TokenType.LEFT_PAREN, f"Yo, you need a '(' after '{keyword}'.")
+        condition = self.expression()
+        self.expect(TokenType.RIGHT_PAREN, f"Hey bro, you got an opening parenthesis at line {opening.line}, col {opening.column} after '{keyword}' but no closing one, you gonna need that.")
+        return condition
+
+    def loop_body(self):
+        # count how many loops deep we are so break knows if its in a loop
+        self.loop_depth += 1
+        try:
+            return self.statement()
+        finally:
+            self.loop_depth -= 1 # this runs even if theres a syntax error, otherwise the count would be off
 
     def block(self):
         opening = self.previous() # store the { so the missing } error can point back to it, like the parenthesis error
@@ -143,7 +238,7 @@ class Parser:
 
     def assignment(self):
         # parse the left side first, we dont know its an assignment until we see =
-        expression = self.equality()
+        expression = self.logic_or()
         if self.match(TokenType.EQUAL, TokenType.PLUS_EQUAL, TokenType.MINUS_EQUAL):
             operator = self.previous()
             value = self.assignment() # calls itself so a = b = 1 is a = (b = 1), right associative
@@ -159,6 +254,24 @@ class Parser:
                 return AssignExpression(expression.name, BinaryExpression(expression, math_operator, value))
             # just report it, no need to panic since the parser still knows where it is
             self.error(operator, f"Hey bro, the left side of '{operator.lexeme}' has to be a variable name.")
+        return expression
+
+    def logic_or(self):
+        # same as the other binary rules, but it makes a logical node so the interpreter can short circuit
+        expression = self.logic_and()
+        while self.match(TokenType.OR):
+            operator = self.previous()
+            right = self.logic_and()
+            expression = LogicalExpression(expression, operator, right)
+        return expression
+
+    def logic_and(self):
+        # and is higher precedence than or, so its one level lower
+        expression = self.equality()
+        while self.match(TokenType.AND):
+            operator = self.previous()
+            right = self.equality()
+            expression = LogicalExpression(expression, operator, right)
         return expression
 
     def equality(self):

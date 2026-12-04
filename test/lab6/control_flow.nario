@@ -1,0 +1,23 @@
+var age = 21;
+if (age >= 21) print "if branch";
+else print "else branch";
+
+var count = 1;
+while (count <= 3) {
+  print count;
+  count += 1;
+}
+
+if (true) if (false) print "inner if"; else print "the else went with the inner if";
+
+for (var i = 0; i < 3; i += 1) print i;
+
+var a = 0;
+var temp;
+for (var b = 1; a < 100; b = temp + b) {
+  print a;
+  temp = a;
+  a = b;
+}
+
+print false and true or "short circuit";

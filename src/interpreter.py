@@ -2,6 +2,9 @@ from token_type import TokenType
 from error_reporter import NarioRuntimeError
 from environment import Environment, UNINITIALIZED
 
+class BreakSignal(Exception):
+    """ this isnt an error, break raises it so we can jump out of the loop no matter how deep inside it we are"""
+
 class Interpreter:
     """ evaluates the AST with a post order traversal, so the children are evaluated before the parent node"""
     def __init__(self, error_reporter):
@@ -38,6 +41,22 @@ class Interpreter:
         #a new scope that points back to the one we're in now
         self.execute_block(statement.statements, Environment(self.environment))
 
+    def visit_if_statement(self, statement):
+        if self.is_truthy(self.evaluate(statement.condition)):
+            self.execute(statement.then_branch)
+        elif statement.else_branch is not None:
+            self.execute(statement.else_branch)
+
+    def visit_while_statement(self, statement):
+        try:
+            while self.is_truthy(self.evaluate(statement.condition)):
+                self.execute(statement.body)
+        except BreakSignal:
+            pass # break got hit somewhere in the loop, so we just stop looping
+
+    def visit_break_statement(self, statement):
+        raise BreakSignal()
+
     def execute_block(self, statements, environment):
         previous = self.environment
         try:
@@ -62,6 +81,18 @@ class Interpreter:
         value = self.evaluate(expression.value)
         self.environment.assign(expression.name, value)
         return value # assignment is an expression, so print a = 2, prints 2
+
+    def visit_logical_expression(self, expression):
+        left = self.evaluate(expression.left)
+        # short circuit, if the left side already decides the answer we dont evaluate the right side at all
+        if expression.operator.type == TokenType.OR:
+            if self.is_truthy(left):
+                return left
+        else:
+            if not self.is_truthy(left):
+                return left
+        # it gives back the actual value not true or false, so "hi" or 2 gives back "hi"
+        return self.evaluate(expression.right)
 
     def visit_grouping_expression(self, expression):
         return self.evaluate(expression.expression)
