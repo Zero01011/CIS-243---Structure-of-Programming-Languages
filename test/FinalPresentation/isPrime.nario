@@ -1,0 +1,31 @@
+def is_prime(num) {
+    print num;
+    if (num % 1 != 0) {
+        print "error: it has to be a whole number";
+        return;
+    }
+    if (num < 1) {
+        print "error: it has to be 1 or more";
+        return;
+    }
+    if (num == 1) {
+        print "is not a prime number";
+        return;
+    }
+    for (var i = 2; i * i <= num; i += 1) {
+        if (num % i == 0) {
+            print "is not a prime number";
+            return;
+        }
+    }
+    print "is a prime number";
+}
+
+is_prime(2);
+is_prime(1021);
+is_prime(1023);
+is_prime(9);
+is_prime(3.14);
+is_prime(0);
+is_prime(-3);
+is_prime("42");

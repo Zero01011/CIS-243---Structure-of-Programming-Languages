@@ -1,7 +1,7 @@
 from token_type import TokenType
 from nario_token import Token
-from expression import BinaryExpression, UnaryExpression, GroupingExpression, LiteralExpression, VariableExpression, AssignExpression, LogicalExpression
-from statement import ExpressionStatement, PrintStatement, VarStatement, BlockStatement, IfStatement, WhileStatement, BreakStatement
+from expression import BinaryExpression, UnaryExpression, GroupingExpression, LiteralExpression, VariableExpression, AssignExpression, LogicalExpression, CallExpression
+from statement import ExpressionStatement, PrintStatement, VarStatement, BlockStatement, IfStatement, WhileStatement, BreakStatement, FunctionStatement, ReturnStatement
 
 # the binary operators that can never start an expression, except minus (-) since it can be unary
 BINARY_OPERATORS = (
@@ -18,7 +18,7 @@ BINARY_OPERATORS = (
 )
 
 # keywords that start a statement, meaning they are safe places to pick back up after an erorr
-# class, def, and return are preparing for later labs
+# class is preparing for later
 STATEMENT_KEYWORDS = (
     TokenType.PRINT,
     TokenType.CLASS,
@@ -37,13 +37,16 @@ class ParsingError(Exception):
 class Parser:
     """ the recursive descent parser, each grammar rule is its own method:
     program -> declaration* EOF ;
-    declaration -> var_declaration | statement ;
+    declaration -> function_declaration | var_declaration | statement ;
+    function_declaration -> "def" IDENTIFIER "(" parameters? ")" block ;
+    parameters -> IDENTIFIER ( "," IDENTIFIER )* ;
     var_declaration -> "var" IDENTIFIER ( "=" expression )? ";" ;
-    statement -> expression_statement | print_statement | if_statement | while_statement | for_statement | break_statement | block ;
+    statement -> expression_statement | print_statement | if_statement | while_statement | for_statement | break_statement | return_statement | block ;
     if_statement -> "if" "(" expression ")" statement ( "else" statement )? ;
     while_statement -> "while" "(" expression ")" statement ;
     for_statement -> "for" "(" ( var_declaration | expression_statement | ";" ) expression? ";" expression? ")" statement ;
     break_statement -> "break" ";" ;
+    return_statement -> "return" expression? ";" ;
     expression_statement -> expression ";" ;
     print_statement -> "print" expression ";" ;
     block -> "{" declaration* "}" ;
@@ -55,7 +58,9 @@ class Parser:
     comparison -> term ( ( ">" | ">=" | "<" | "<=" ) term )* ;
     term -> factor ( ( "-" | "+" ) factor )* ;
     factor -> unary ( ( "/" | "*" | "%" ) unary )* ;
-    unary -> ( "!" | "-" ) unary | primary ;
+    unary -> ( "!" | "-" ) unary | call ;
+    call -> primary ( "(" arguments? ")" )* ;
+    arguments -> expression ( "," expression )* ;
     primary -> NUMBER | STRING | "true" | "false" | "null" | "(" expression ")" | IDENTIFIER ;
     """
 
@@ -87,12 +92,27 @@ class Parser:
             return None
         # try is her so errors inside a block get ahndled inside the block
         try:
+            if self.match(TokenType.DEF):
+                return self.function_declaration()
             if self.match(TokenType.VAR):
                 return self.var_declaration()
             return self.statement()
         except ParsingError:
             self.panic_mode() # the error was already reported, so we can just skip to the next statement
             return None
+
+    def function_declaration(self):
+        name = self.expect(TokenType.IDENTIFIER, "Yo, you need a function name after 'def'.")
+        opening = self.expect(TokenType.LEFT_PAREN, "Yo, you need a '(' after the function name.")
+        params = []
+        if not self.check(TokenType.RIGHT_PAREN):
+            params.append(self.expect(TokenType.IDENTIFIER, "Yo, the parameters have to be names."))
+            while self.match(TokenType.COMMA):
+                params.append(self.expect(TokenType.IDENTIFIER, "Yo, the parameters have to be names."))
+        self.expect(TokenType.RIGHT_PAREN, f"Hey bro, you got an opening parenthesis at line {opening.line}, col {opening.column} but no closing one, you gonna need that.")
+        self.expect(TokenType.LEFT_BRACE, "Yo, you need a '{' to start the function body.")
+        body = self.block() # the body is just a normal block
+        return FunctionStatement(name, params, body.statements)
 
     def var_declaration(self):
         name = self.expect(TokenType.IDENTIFIER, "Yo, you need a variable name after 'var'.")
@@ -116,6 +136,8 @@ class Parser:
             return self.for_statement()
         if self.match(TokenType.BREAK):
             return self.break_statement()
+        if self.match(TokenType.RETURN):
+            return self.return_statement()
         if self.match(TokenType.LEFT_BRACE):
             return self.block()
         return self.expression_statement()
@@ -180,6 +202,14 @@ class Parser:
             self.error(keyword, "Bro, 'break' only works inside a loop.")
         self.expect_semicolon("Yo, you need a ';' after 'break'.")
         return BreakStatement(keyword)
+
+    def return_statement(self):
+        keyword = self.previous()
+        value = None # stays None for return; with no value
+        if not self.check(TokenType.SEMICOLON):
+            value = self.expression()
+        self.expect_semicolon("Yo, you need a ';' after the return.")
+        return ReturnStatement(keyword, value)
 
     def parenthesized_condition(self, keyword):
         """ the ( condition ) part for if and while, since they both need it"""
@@ -314,7 +344,24 @@ class Parser:
             operator = self.previous()
             right = self.unary()
             return UnaryExpression(operator, right)
-        return self.primary()
+        return self.call()
+
+    def call(self):
+        # a call is a primary with ( ) after it, the loop lets you do stuff like get_function()()
+        expression = self.primary()
+        while self.match(TokenType.LEFT_PAREN):
+            expression = self.finish_call(expression)
+        return expression
+
+    def finish_call(self, callee):
+        opening = self.previous()
+        arguments = []
+        if not self.check(TokenType.RIGHT_PAREN):
+            arguments.append(self.expression())
+            while self.match(TokenType.COMMA):
+                arguments.append(self.expression())
+        paren = self.expect(TokenType.RIGHT_PAREN, f"Hey bro, you got an opening parenthesis at line {opening.line}, col {opening.column} but no closing one, you gonna need that.")
+        return CallExpression(callee, paren, arguments)
 
     def primary(self):
         # the base case of the recursion

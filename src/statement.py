@@ -62,3 +62,22 @@ class BreakStatement(Statement):
 
     def accept(self, visitor):
         return visitor.visit_break_statement(self)
+
+class FunctionStatement(Statement):
+    """ this is a statement that declares a function, it stores the name, the parameters, and the body"""
+    def __init__(self, name, params, body):
+        self.name = name #token
+        self.params = params # list of tokens
+        self.body = body # list of statements
+
+    def accept(self, visitor):
+        return visitor.visit_function_statement(self)
+
+class ReturnStatement(Statement):
+    """ this is a statement that leaves the function and gives back a value"""
+    def __init__(self, keyword, value):
+        self.keyword = keyword #token
+        self.value = value # expression or None if it was just return;
+
+    def accept(self, visitor):
+        return visitor.visit_return_statement(self)

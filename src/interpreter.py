@@ -1,6 +1,7 @@
 from token_type import TokenType
 from error_reporter import NarioRuntimeError
 from environment import Environment, UNINITIALIZED
+from nario_function import NarioFunction, ReturnSignal
 
 class BreakSignal(Exception):
     """ this isnt an error, break raises it so we can jump out of the loop no matter how deep inside it we are"""
@@ -57,6 +58,17 @@ class Interpreter:
     def visit_break_statement(self, statement):
         raise BreakSignal()
 
+    def visit_function_statement(self, statement):
+        # the function gets the environment its declared in, then its stored like a normal variable
+        function = NarioFunction(statement, self.environment)
+        self.environment.define(statement.name.lexeme, function)
+
+    def visit_return_statement(self, statement):
+        value = None
+        if statement.value is not None:
+            value = self.evaluate(statement.value)
+        raise ReturnSignal(value)
+
     def execute_block(self, statements, environment):
         previous = self.environment
         try:
@@ -93,6 +105,20 @@ class Interpreter:
                 return left
         # it gives back the actual value not true or false, so "hi" or 2 gives back "hi"
         return self.evaluate(expression.right)
+
+    def visit_call_expression(self, expression):
+        # evaluate the callee first, then the arguments left to right
+        callee = self.evaluate(expression.callee)
+        arguments = []
+        for argument in expression.arguments:
+            arguments.append(self.evaluate(argument))
+
+        # we cant know if its a function until runtime, since it could be any value
+        if not isinstance(callee, NarioFunction):
+            raise self.error(expression.paren, "Bro, you can only call functions.")
+        if len(arguments) != callee.arity():
+            raise self.error(expression.paren, f"My guy, that function needs {callee.arity()} argument(s) but you gave it {len(arguments)}.")
+        return callee.call(self, arguments)
 
     def visit_grouping_expression(self, expression):
         return self.evaluate(expression.expression)

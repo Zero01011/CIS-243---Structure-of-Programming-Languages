@@ -1,0 +1,3 @@
+var name = "Super Mario";
+if (name == "Super Mario") print "Itsa me a Mario!";
+else print "You're not a plumber :(";

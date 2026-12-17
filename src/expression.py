@@ -68,3 +68,13 @@ class LogicalExpression(Expression):
 
     def accept(self, visitor):
         return visitor.visit_logical_expression(self)
+
+class CallExpression(Expression):
+    """callee "(" arguments ")", like is_prime(7)"""
+    def __init__(self, callee, paren, arguments):
+        self.callee = callee # the expression, usually just the function name
+        self.paren = paren # the token, the closing ) so runtime errors have a location
+        self.arguments = arguments # list of expressions
+
+    def accept(self, visitor):
+        return visitor.visit_call_expression(self)
